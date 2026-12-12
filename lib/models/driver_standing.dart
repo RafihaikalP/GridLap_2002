@@ -11,6 +11,9 @@ class DriverStanding {
   final String givenName;
   final String familyName;
   final String nationality;
+
+  /// Format ISO dari API, mis. "2006-08-25". Nullable bila tidak dikirim.
+  final String? dateOfBirth;
   final String constructorName;
   final String? imageUrl;
 
@@ -24,6 +27,7 @@ class DriverStanding {
     required this.givenName,
     required this.familyName,
     required this.nationality,
+    required this.dateOfBirth,
     required this.constructorName,
     required this.imageUrl,
   });
@@ -47,6 +51,7 @@ class DriverStanding {
       givenName: driver['givenName'] as String? ?? '',
       familyName: driver['familyName'] as String? ?? '',
       nationality: driver['nationality'] as String? ?? '',
+      dateOfBirth: driver['dateOfBirth'] as String?,
       constructorName: constructors.isNotEmpty
           ? (constructors[0] as Map<String, dynamic>)['name'] as String? ?? '-'
           : '-',
@@ -67,6 +72,7 @@ class DriverStanding {
       givenName: givenName,
       familyName: familyName,
       nationality: nationality,
+      dateOfBirth: dateOfBirth,
       constructorName: constructorName,
       imageUrl: url,
     );

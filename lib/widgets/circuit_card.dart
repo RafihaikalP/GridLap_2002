@@ -35,12 +35,21 @@ class CircuitCard extends StatelessWidget {
             padding: const EdgeInsets.all(12),
             child: Row(
               children: [
-                NetworkImageBox(
-                  url: circuit.imageUrl,
-                  fallbackText: _initials,
-                  width: 64,
-                  height: 64,
-                  borderRadius: BorderRadius.circular(8),
+                // Tag sama dengan CircuitDetailPage → animasi Hero.
+                Hero(
+                  tag: 'circuit-${circuit.circuitId}',
+                  // Material transparan: teks cadangan tidak bergaris
+                  // kuning saat gambar "terbang".
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: NetworkImageBox(
+                      url: circuit.imageUrl,
+                      fallbackText: _initials,
+                      width: 64,
+                      height: 64,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

@@ -8,6 +8,8 @@ import '../widgets/driver_card.dart';
 import '../widgets/empty_view.dart';
 import '../widgets/error_view.dart';
 import '../widgets/loading_view.dart';
+import 'circuit_detail_page.dart';
+import 'driver_detail_page.dart';
 
 /// Halaman utama: dua tab, "Pembalap" (grid klasemen) dan "Sirkuit" (list).
 class HomePage extends StatelessWidget {
@@ -89,9 +91,15 @@ class _DriversTabState extends State<_DriversTab> {
       ),
       itemCount: items.length,
       itemBuilder: (context, index) {
-        final standing = items[index];
-        // TODO: arahkan ke DetailPage(standing: standing) setelah halaman detail dibuat.
-        return DriverCard(standing: standing);
+        final s = items[index];
+        return DriverCard(
+          standing: s,
+          // Data dikirim lewat constructor (W1).
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => DriverDetailPage(standing: s)),
+          ),
+        );
       },
     );
   }
@@ -139,7 +147,17 @@ class _CircuitsTabState extends State<_CircuitsTab> {
     return ListView.builder(
       padding: const EdgeInsets.all(8),
       itemCount: items.length,
-      itemBuilder: (context, index) => CircuitCard(circuit: items[index]),
+      itemBuilder: (context, index) {
+        final c = items[index];
+        return CircuitCard(
+          circuit: c,
+          // Data dikirim lewat constructor (W1).
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => CircuitDetailPage(circuit: c)),
+          ),
+        );
+      },
     );
   }
 }

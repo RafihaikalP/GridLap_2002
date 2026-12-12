@@ -48,9 +48,18 @@ class DriverCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    NetworkImageBox(
-                      url: standing.imageUrl,
-                      fallbackText: _fallbackText,
+                    // Tag sama dengan DriverDetailPage → animasi Hero.
+                    Hero(
+                      tag: 'driver-${standing.driverId}',
+                      // Material transparan: teks cadangan tidak bergaris
+                      // kuning saat gambar "terbang".
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: NetworkImageBox(
+                          url: standing.imageUrl,
+                          fallbackText: _fallbackText,
+                        ),
+                      ),
                     ),
                     Positioned(
                       top: 8,
