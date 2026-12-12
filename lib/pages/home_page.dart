@@ -10,6 +10,7 @@ import '../widgets/error_view.dart';
 import '../widgets/loading_view.dart';
 import 'circuit_detail_page.dart';
 import 'driver_detail_page.dart';
+import 'favorites_page.dart';
 
 /// Halaman utama: dua tab, "Pembalap" (grid klasemen) dan "Sirkuit" (list).
 class HomePage extends StatelessWidget {
@@ -22,6 +23,17 @@ class HomePage extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('GridLap 2002'),
+          actions: [
+            // Buka halaman daftar favorit.
+            IconButton(
+              icon: const Icon(Icons.favorite),
+              tooltip: 'Favorit',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const FavoritesPage()),
+              ),
+            ),
+          ],
           bottom: const TabBar(
             tabs: [
               Tab(icon: Icon(Icons.sports_motorsports), text: 'Pembalap'),
@@ -29,12 +41,7 @@ class HomePage extends StatelessWidget {
             ],
           ),
         ),
-        body: const TabBarView(
-          children: [
-            _DriversTab(),
-            _CircuitsTab(),
-          ],
-        ),
+        body: const TabBarView(children: [_DriversTab(), _CircuitsTab()]),
       ),
     );
   }

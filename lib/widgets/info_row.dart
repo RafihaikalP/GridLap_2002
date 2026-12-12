@@ -27,9 +27,8 @@ class InfoRow extends StatelessWidget {
         title: Text(label, style: Theme.of(context).textTheme.bodySmall),
         subtitle: Text(
           value,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.bold),
         ),
       ),
     );

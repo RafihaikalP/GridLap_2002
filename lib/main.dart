@@ -3,11 +3,16 @@ import 'package:provider/provider.dart';
 
 import 'pages/home_page.dart';
 import 'providers/circuit_provider.dart';
+import 'providers/favorite_provider.dart';
 import 'providers/standings_provider.dart';
 import 'services/api_service.dart';
+import 'services/database_service.dart';
 import 'theme.dart';
 
 void main() {
+  // Wajib sebelum memakai plugin (sqflite) sebelum/di sekitar runApp.
+  WidgetsFlutterBinding.ensureInitialized();
+
   // Satu ApiService dipakai bersama oleh semua provider.
   final api = ApiService();
 
@@ -16,6 +21,10 @@ void main() {
       providers: [
         ChangeNotifierProvider(create: (_) => StandingsProvider(api)),
         ChangeNotifierProvider(create: (_) => CircuitProvider(api)),
+        // Favorit dibaca dari SQLite sekali saat provider pertama dibuat.
+        ChangeNotifierProvider(
+          create: (_) => FavoriteProvider(DatabaseService.instance)..load(),
+        ),
       ],
       child: const MyApp(),
     ),

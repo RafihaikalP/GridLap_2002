@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../models/driver_standing.dart';
+import '../models/favorite.dart';
+import '../providers/favorite_provider.dart';
+import '../widgets/favorite_button.dart';
 import '../widgets/info_row.dart';
 import '../widgets/network_image_box.dart';
 
@@ -34,8 +38,18 @@ class DriverDetailPage extends StatelessWidget {
     final date = DateTime.tryParse(iso ?? '');
     if (date == null) return '-';
     const months = [
-      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember',
     ];
     return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
@@ -43,7 +57,18 @@ class DriverDetailPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(standing.fullName)),
+      appBar: AppBar(
+        title: Text(standing.fullName),
+        actions: [
+          // Tombol hati yang sama dengan di DriverCard (Home).
+          FavoriteButton(
+            type: Favorite.typeDriver,
+            refId: standing.driverId,
+            title: standing.fullName,
+            subtitle: standing.constructorName,
+          ),
+        ],
+      ),
       // ListView agar bisa digulir dan tidak overflow di layar kecil.
       body: ListView(
         children: [
@@ -64,6 +89,11 @@ class DriverDetailPage extends StatelessWidget {
                 ),
               ),
             ),
+          ),
+          // Tombol besar "Simpan ke favorit"; status ikut provider yang sama.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+            child: _SaveButton(standing: standing),
           ),
           Padding(
             padding: const EdgeInsets.all(12),
@@ -117,6 +147,34 @@ class DriverDetailPage extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Tombol simpan di badan halaman. Membaca status dari FavoriteProvider
+/// yang sama dengan tombol hati di AppBar, jadi keduanya selalu sinkron (W3).
+class _SaveButton extends StatelessWidget {
+  const _SaveButton({required this.standing});
+
+  final DriverStanding standing;
+
+  @override
+  Widget build(BuildContext context) {
+    final isFav = context.watch<FavoriteProvider>().isFavorite(
+      Favorite.typeDriver,
+      standing.driverId,
+    );
+
+    return FilledButton.icon(
+      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+      onPressed: () => context.read<FavoriteProvider>().toggle(
+        type: Favorite.typeDriver,
+        refId: standing.driverId,
+        title: standing.fullName,
+        subtitle: standing.constructorName,
+      ),
+      icon: Icon(isFav ? Icons.favorite : Icons.favorite_border),
+      label: Text(isFav ? 'Tersimpan' : 'Simpan ke favorit'),
     );
   }
 }
