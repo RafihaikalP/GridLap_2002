@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/circuit.dart';
 import '../models/driver_standing.dart';
+import '../models/media.dart';
 
 /// Error yang pesannya sudah ramah pengguna (bahasa Indonesia).
 class ApiException implements Exception {
@@ -18,35 +19,75 @@ class ApiException implements Exception {
 
 class ApiService {
   static const String baseUrl = 'https://api.jolpi.ca/ergast/f1/2026';
+  static const String mediaUrl =
+      'https://raw.githubusercontent.com/RafihaikalP/gridlap-data/main/media.json';
   static const Duration timeout = Duration(seconds: 10);
 
   final http.Client _client;
+
+  /// media.json yang sudah berhasil diambil; null = belum ada / gagal.
+  /// Disimpan agar klasemen dan sirkuit tidak mengunduhnya dua kali.
+  Media? _media;
 
   // Client bisa di-inject; di test diganti MockClient.
   ApiService({http.Client? client}) : _client = client ?? http.Client();
 
   Future<List<DriverStanding>> fetchDriverStandings() async {
-    final data = await _getJson('/driverStandings.json');
+    // API utama dulu: bila gagal, error langsung naik ke provider (ErrorView).
+    final data = await _getJson('$baseUrl/driverStandings.json');
     final lists = data['MRData']?['StandingsTable']?['StandingsLists'] as List<dynamic>? ?? [];
     if (lists.isEmpty) return []; // awal musim: belum ada klasemen
     final items = lists[0]['DriverStandings'] as List<dynamic>? ?? [];
-    return items.map((e) => DriverStanding.fromJson(e as Map<String, dynamic>)).toList();
+    final standings = items.map((e) => DriverStanding.fromJson(e as Map<String, dynamic>)).toList();
+
+    // Tempelkan foto: driverId → URL. Bila tidak ada di map → null (fallback inisial).
+    final media = await _mediaOrEmpty();
+    return standings.map((d) => d.withImageUrl(media.drivers[d.driverId])).toList();
   }
 
   Future<List<Circuit>> fetchCircuits() async {
-    final data = await _getJson('/circuits.json');
+    final data = await _getJson('$baseUrl/circuits.json');
     final items = data['MRData']?['CircuitTable']?['Circuits'] as List<dynamic>? ?? [];
-    return items.map((e) => Circuit.fromJson(e as Map<String, dynamic>)).toList();
+    final circuits = items.map((e) => Circuit.fromJson(e as Map<String, dynamic>)).toList();
+
+    final media = await _mediaOrEmpty();
+    return circuits.map((c) => c.withImageUrl(media.circuits[c.circuitId])).toList();
+  }
+
+  /// Ambil media.json (peta id → URL gambar). Melempar ApiException bila gagal.
+  Future<Media> fetchMedia() async {
+    final data = await _getJson(mediaUrl);
+    return Media.fromJson(data);
+  }
+
+  /// Gambar hanya pelengkap: bila media.json gagal (offline, 404, timeout,
+  /// JSON rusak) daftar tetap tampil tanpa gambar. Hasil sukses disimpan di
+  /// [_media]; bila gagal tidak disimpan, jadi load berikutnya mencoba lagi.
+  Future<Media> _mediaOrEmpty() async {
+    final cached = _media;
+    if (cached != null) return cached;
+    try {
+      final media = await fetchMedia();
+      _media = media;
+      return media;
+    } catch (_) {
+      return const Media.empty();
+    }
   }
 
   /// Satu tempat untuk GET + timeout + cek statusCode + terjemahan error.
-  Future<Map<String, dynamic>> _getJson(String path) async {
+  /// [url] adalah URL lengkap (Jolpica atau media.json).
+  Future<Map<String, dynamic>> _getJson(String url) async {
     try {
-      final response = await _client.get(Uri.parse('$baseUrl$path')).timeout(timeout);
+      final response = await _client.get(Uri.parse(url)).timeout(timeout);
       if (response.statusCode != 200) {
         throw ApiException('Server sedang bermasalah (kode ${response.statusCode}). Coba lagi nanti.');
       }
-      return jsonDecode(response.body) as Map<String, dynamic>;
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic>) {
+        throw const ApiException('Data dari server tidak bisa dibaca.');
+      }
+      return decoded;
     } on SocketException {
       throw const ApiException('Tidak ada koneksi internet. Periksa jaringan lalu coba lagi.');
     } on http.ClientException {
