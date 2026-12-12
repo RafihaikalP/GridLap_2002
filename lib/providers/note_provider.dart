@@ -13,11 +13,14 @@ import '../services/database_service.dart';
 class NoteProvider extends ChangeNotifier {
   final DatabaseService _db;
 
-  /// Pemilik catatan. Sementara 'guest'; nanti diisi UID Firebase Auth.
-  final String uid;
-
   // DatabaseService di-inject agar di test bisa memakai database in-memory.
-  NoteProvider(this._db, {this.uid = kGuestUid});
+  // uid tidak diisi di sini, tetapi lewat setUser() saat status login berubah.
+  NoteProvider(this._db);
+
+  /// Pemilik catatan = UID Firebase Auth pengguna yang login.
+  /// null = belum login (daftar kosong, aksi diabaikan).
+  String? _uid;
+  String? get uid => _uid;
 
   /// driverId pembalap yang catatannya sedang dimuat/ditampilkan.
   String? _driverId;
@@ -29,8 +32,21 @@ class NoteProvider extends ChangeNotifier {
   List<Note> get notes => List.unmodifiable(_notes);
   bool get isLoading => _isLoading;
 
+  /// Dipanggil dari main() setiap status login berubah. Cukup kosongkan
+  /// daftar; catatan dimuat lagi per pembalap saat halaman detail dibuka.
+  void setUser(String? uid) {
+    if (uid == _uid) return;
+    _uid = uid;
+    _driverId = null;
+    _notes = [];
+    notifyListeners();
+  }
+
   /// Baca catatan milik [uid] untuk satu pembalap dari SQLite.
   Future<void> loadNotes(String driverId) async {
+    final currentUid = _uid;
+    if (currentUid == null) return; // belum login → tidak ada yang dibaca
+
     // Pindah ke pembalap lain → kosongkan dulu, agar catatan pembalap
     // sebelumnya tidak sempat muncul sekilas.
     if (_driverId != driverId) {
@@ -41,9 +57,10 @@ class NoteProvider extends ChangeNotifier {
     notifyListeners(); // UI menampilkan loading
 
     try {
-      final result = await _db.getNotes(uid, driverId);
-      // Abaikan hasil lama bila pengguna sudah membuka pembalap lain.
-      if (_driverId == driverId) {
+      final result = await _db.getNotes(currentUid, driverId);
+      // Abaikan hasil lama bila pengguna sudah membuka pembalap lain
+      // atau sudah berganti akun.
+      if (_driverId == driverId && _uid == currentUid) {
         _notes = result;
       }
     } catch (e) {
@@ -58,11 +75,14 @@ class NoteProvider extends ChangeNotifier {
   /// (tidak ada yang disimpan), true bila berhasil disimpan.
   /// Bila SQLite gagal, error diteruskan (rethrow) agar UI bisa memberi tahu.
   Future<bool> addNote(String driverId, String content) async {
+    final currentUid = _uid;
+    if (currentUid == null) return false; // belum login → tidak disimpan
+
     final text = content.trim();
     if (text.isEmpty) return false;
 
     final note = Note(
-      uid: uid,
+      uid: currentUid,
       driverId: driverId,
       content: text,
       createdAt: DateTime.now().toIso8601String(),

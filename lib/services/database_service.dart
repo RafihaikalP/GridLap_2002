@@ -4,10 +4,6 @@ import 'package:sqflite/sqflite.dart';
 import '../models/favorite.dart';
 import '../models/note.dart';
 
-/// UID sementara sampai Firebase Auth dipasang. Nanti diganti
-/// `FirebaseAuth.instance.currentUser!.uid` agar data tiap akun terpisah.
-const String kGuestUid = 'guest';
-
 /// Akses ke database SQLite lokal `gridlap.db` (favorit & catatan).
 ///
 /// Singleton: seluruh aplikasi memakai satu objek yang sama lewat

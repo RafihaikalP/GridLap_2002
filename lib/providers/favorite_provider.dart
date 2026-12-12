@@ -18,11 +18,14 @@ import '../services/database_service.dart';
 class FavoriteProvider extends ChangeNotifier {
   final DatabaseService _db;
 
-  /// Pemilik favorit. Sementara 'guest'; nanti diisi UID Firebase Auth.
-  final String uid;
-
   // DatabaseService di-inject agar di test bisa memakai database in-memory.
-  FavoriteProvider(this._db, {this.uid = kGuestUid});
+  // uid tidak diisi di sini, tetapi lewat setUser() saat status login berubah.
+  FavoriteProvider(this._db);
+
+  /// Pemilik favorit = UID Firebase Auth pengguna yang login.
+  /// null = belum login (daftar kosong, aksi diabaikan).
+  String? _uid;
+  String? get uid => _uid;
 
   List<Favorite> _favorites = [];
   bool _isLoading = false;
@@ -31,13 +34,30 @@ class FavoriteProvider extends ChangeNotifier {
   List<Favorite> get favorites => List.unmodifiable(_favorites);
   bool get isLoading => _isLoading;
 
+  /// Dipanggil dari main() setiap status login berubah.
+  /// Login → uid baru → daftar lama dibuang lalu favorit milik uid itu dimuat.
+  /// Logout (null) → daftar dikosongkan, sehingga akun lain di HP yang sama
+  /// tidak melihat favorit akun sebelumnya.
+  void setUser(String? uid) {
+    if (uid == _uid) return; // pengguna sama, tidak perlu apa-apa
+    _uid = uid;
+    _favorites = [];
+    notifyListeners();
+    if (uid != null) load();
+  }
+
   /// Baca semua favorit milik [uid] dari SQLite.
   Future<void> load() async {
+    final currentUid = _uid;
+    if (currentUid == null) return; // belum login → tidak ada yang dibaca
+
     _isLoading = true;
     notifyListeners(); // UI menampilkan loading
 
     try {
-      _favorites = await _db.getFavorites(uid);
+      final result = await _db.getFavorites(currentUid);
+      // Abaikan hasil lama bila pengguna sudah berganti selama menunggu.
+      if (_uid == currentUid) _favorites = result;
     } catch (e) {
       debugPrint('Gagal membaca favorit: $e');
     } finally {
@@ -59,15 +79,18 @@ class FavoriteProvider extends ChangeNotifier {
     required String title,
     String? subtitle,
   }) async {
+    final currentUid = _uid;
+    if (currentUid == null) return; // belum login → abaikan
+
     if (isFavorite(type, refId)) {
       // 1) Hapus dari memori → UI langsung berubah.
       _favorites.removeWhere((f) => f.type == type && f.refId == refId);
       notifyListeners();
       // 2) Hapus dari SQLite.
-      await _writeToDb(() => _db.deleteFavorite(uid, type, refId));
+      await _writeToDb(() => _db.deleteFavorite(currentUid, type, refId));
     } else {
       final favorite = Favorite(
-        uid: uid,
+        uid: currentUid,
         type: type,
         refId: refId,
         title: title,
@@ -84,6 +107,9 @@ class FavoriteProvider extends ChangeNotifier {
 
   /// Swipe-to-delete di halaman Favorit.
   Future<void> remove(Favorite favorite) async {
+    final currentUid = _uid;
+    if (currentUid == null) return; // belum login → abaikan
+
     // Dibuang dari memori SEBELUM menunggu database, agar Dismissible
     // langsung hilang dari daftar pada build berikutnya.
     _favorites.removeWhere(
@@ -91,7 +117,7 @@ class FavoriteProvider extends ChangeNotifier {
     );
     notifyListeners();
     await _writeToDb(
-      () => _db.deleteFavorite(uid, favorite.type, favorite.refId),
+      () => _db.deleteFavorite(currentUid, favorite.type, favorite.refId),
     );
   }
 
