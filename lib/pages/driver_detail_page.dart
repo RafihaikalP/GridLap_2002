@@ -7,6 +7,7 @@ import '../providers/favorite_provider.dart';
 import '../widgets/favorite_button.dart';
 import '../widgets/info_row.dart';
 import '../widgets/network_image_box.dart';
+import '../widgets/note_section.dart';
 
 /// Halaman detail satu pembalap.
 /// Data [standing] diterima lewat constructor dari HomePage (W1).
@@ -144,6 +145,11 @@ class DriverDetailPage extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+          // Catatan pribadi (SQLite) lewat NoteProvider: tambah, tampil, hapus.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+            child: NoteSection(driverId: standing.driverId),
           ),
         ],
       ),

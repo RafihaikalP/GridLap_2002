@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'pages/home_page.dart';
 import 'providers/circuit_provider.dart';
 import 'providers/favorite_provider.dart';
+import 'providers/note_provider.dart';
 import 'providers/standings_provider.dart';
 import 'services/api_service.dart';
 import 'services/database_service.dart';
@@ -24,6 +25,10 @@ void main() {
         // Favorit dibaca dari SQLite sekali saat provider pertama dibuat.
         ChangeNotifierProvider(
           create: (_) => FavoriteProvider(DatabaseService.instance)..load(),
+        ),
+        // Catatan dimuat per pembalap oleh NoteSection (loadNotes(driverId)).
+        ChangeNotifierProvider(
+          create: (_) => NoteProvider(DatabaseService.instance),
         ),
       ],
       child: const MyApp(),
