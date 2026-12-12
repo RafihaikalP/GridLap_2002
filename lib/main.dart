@@ -5,21 +5,32 @@ import 'pages/home_page.dart';
 import 'providers/circuit_provider.dart';
 import 'providers/favorite_provider.dart';
 import 'providers/note_provider.dart';
+import 'providers/settings_provider.dart';
 import 'providers/standings_provider.dart';
 import 'services/api_service.dart';
 import 'services/database_service.dart';
+import 'services/prefs_service.dart';
 import 'theme.dart';
 
-void main() {
-  // Wajib sebelum memakai plugin (sqflite) sebelum/di sekitar runApp.
+Future<void> main() async {
+  // Wajib sebelum memakai plugin (sqflite, shared_preferences) sebelum runApp.
   WidgetsFlutterBinding.ensureInitialized();
 
   // Satu ApiService dipakai bersama oleh semua provider.
   final api = ApiService();
 
+  // Pengaturan dibaca DULU sebelum runApp, supaya aplikasi langsung tampil
+  // dengan tema tersimpan (tidak berkedip terang lalu gelap).
+  final settings = SettingsProvider(PrefsService());
+  await settings.load();
+
   runApp(
     MultiProvider(
       providers: [
+        // `.value` dipakai karena objek SettingsProvider SUDAH dibuat di atas
+        // (dan sudah di-load). `create:` dipakai bila provider yang membuat
+        // objeknya sendiri. Dengan `.value`, Provider tidak membuat objek baru.
+        ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider(create: (_) => StandingsProvider(api)),
         ChangeNotifierProvider(create: (_) => CircuitProvider(api)),
         // Favorit dibaca dari SQLite sekali saat provider pertama dibuat.
@@ -41,11 +52,14 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // watch → MyApp dibangun ulang saat mode gelap diganti.
+    final settings = context.watch<SettingsProvider>();
+
     return MaterialApp(
       title: 'GridLap 2002',
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
+      themeMode: settings.isDarkMode ? ThemeMode.dark : ThemeMode.light,
       home: const HomePage(),
     );
   }
