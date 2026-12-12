@@ -1,6 +1,8 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'firebase_options.dart';
 import 'pages/home_page.dart';
 import 'providers/circuit_provider.dart';
 import 'providers/favorite_provider.dart';
@@ -15,6 +17,11 @@ import 'theme.dart';
 Future<void> main() async {
   // Wajib sebelum memakai plugin (sqflite, shared_preferences) sebelum runApp.
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Firebase harus siap (di-await) SEBELUM runApp, karena FirebaseAuth
+  // (dipakai AuthGate/halaman login) error bila Firebase belum diinisialisasi.
+  // Konfigurasi proyek diambil dari firebase_options.dart (hasil flutterfire).
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   // Satu ApiService dipakai bersama oleh semua provider.
   final api = ApiService();
