@@ -8,11 +8,15 @@ class InfoRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    this.trailing,
   });
 
   final IconData icon;
   final String label;
   final String value;
+
+  /// Widget kecil opsional di kanan (mis. TeamDot warna tim).
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -30,6 +34,7 @@ class InfoRow extends StatelessWidget {
           style: Theme.of(context).textTheme.titleMedium
               ?.copyWith(fontWeight: FontWeight.bold),
         ),
+        trailing: trailing,
       ),
     );
   }
