@@ -57,9 +57,7 @@ class FakeAuthService implements AuthService {
 
 void main() {
   group('HomePage tab Pembalap', () {
-    testWidgets('error 500 → tombol "Coba lagi" → data tampil', (
-      tester,
-    ) async {
+    testWidgets('error 500 → tombol "Coba lagi" → data tampil', (tester) async {
       // Layar lebih tinggi agar kartu grid muat (default 800x600).
       tester.view.physicalSize = const Size(1080, 1920);
       tester.view.devicePixelRatio = 1.0;
@@ -119,8 +117,9 @@ void main() {
       expect(find.text('427 poin'), findsOneWidget);
     });
 
-    testWidgets('API gagal + ada cache → banner "Mode offline" → "Coba lagi"',
-        (tester) async {
+    testWidgets('API gagal + ada cache → banner "Mode offline" → "Coba lagi"', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1080, 1920);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -177,6 +176,77 @@ void main() {
       expect(standingsCalls, 2);
       expect(find.text('Mode offline'), findsNothing);
       expect(find.textContaining('Antonelli'), findsOneWidget);
+    });
+
+    testWidgets('cari "russ" → hanya Russell; "zzz" → tidak cocok → hapus', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 1920);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      SharedPreferences.setMockInitialValues({});
+
+      // Klasemen selalu 200 (Antonelli + Russell).
+      final client = MockClient((request) async {
+        if (request.url.toString() == standingsUrl) {
+          return http.Response(standingsJson, 200);
+        }
+        return http.Response('not found', 404);
+      });
+      final api = ApiService(client: client);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider(
+              create: (_) => StandingsProvider(api, FakeDatabaseService()),
+            ),
+            ChangeNotifierProvider(create: (_) => CircuitProvider(api)),
+            ChangeNotifierProvider(
+              create: (_) => SettingsProvider(PrefsService()),
+            ),
+            ChangeNotifierProvider(
+              create: (_) => FavoriteProvider(FakeDatabaseService()),
+            ),
+          ],
+          child: const MaterialApp(home: HomePage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Antonelli'), findsOneWidget);
+      expect(find.textContaining('Russell'), findsOneWidget);
+
+      // Ketik "russ" → tunggu debounce 400 ms di provider → filter aktif.
+      await tester.enterText(find.byType(TextField), 'russ');
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Antonelli'), findsNothing);
+      expect(find.textContaining('Russell'), findsOneWidget);
+
+      // Tidak ada yang cocok → pesan + tombol "Hapus pencarian".
+      await tester.enterText(find.byType(TextField), 'zzz');
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Tidak ada pembalap yang cocok'),
+        findsOneWidget,
+      );
+      expect(find.byType(TextField), findsOneWidget); // field tetap ada
+
+      // Hapus pencarian → clearQuery() langsung (tanpa debounce).
+      await tester.tap(find.text('Hapus pencarian'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Tidak ada pembalap yang cocok'),
+        findsNothing,
+      );
+      expect(find.textContaining('Antonelli'), findsOneWidget);
+      expect(find.textContaining('Russell'), findsOneWidget);
     });
   });
 

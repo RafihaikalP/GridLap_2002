@@ -69,13 +69,111 @@ class _DriversTab extends StatefulWidget {
 }
 
 class _DriversTabState extends State<_DriversTab> {
+  // Isi kolom pencarian. Debounce TIDAK di sini, tetapi di provider.
+  late final TextEditingController _searchController;
+
   @override
   void initState() {
     super.initState();
+    // Kembalikan teks pencarian terakhir yang disimpan provider.
+    _searchController = TextEditingController(
+      text: context.read<StandingsProvider>().query,
+    );
     // Ambil data sekali setelah frame pertama (bukan di build()).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<StandingsProvider>().load();
     });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  /// Tombol ✕ dan "Hapus pencarian": kosongkan field + filter langsung.
+  void _clearSearch() {
+    _searchController.clear();
+    context.read<StandingsProvider>().clearQuery();
+  }
+
+  /// Kolom pencarian di atas grid/list.
+  Widget _buildSearchField() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Semantics(
+        label: 'Kolom pencarian pembalap',
+        textField: true,
+        child: TextField(
+          controller: _searchController,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
+            hintText: 'Cari nama, tim, atau kebangsaan',
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
+            // Tombol hapus hanya muncul bila field berisi teks.
+            suffixIcon: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _searchController,
+              builder: (context, value, _) => value.text.isEmpty
+                  ? const SizedBox.shrink()
+                  : IconButton(
+                      icon: const Icon(Icons.clear),
+                      tooltip: 'Hapus pencarian',
+                      onPressed: _clearSearch,
+                    ),
+            ),
+          ),
+          // Setiap ketikan dikirim ke provider; provider yang menunggu 400 ms.
+          onChanged: (v) => context.read<StandingsProvider>().setQuery(v),
+        ),
+      ),
+    );
+  }
+
+  /// Keadaan "tidak ada yang cocok". Tetap bisa ditarik untuk refresh.
+  Widget _buildNoMatch(String query) {
+    return LayoutBuilder(
+      builder: (context, constraints) => ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ExcludeSemantics(
+                      child: Icon(
+                        Icons.search_off,
+                        size: 64,
+                        color: Theme.of(context).colorScheme.outline,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Tidak ada pembalap yang cocok dengan "$query"',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: _clearSearch,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48), // ≥48dp
+                      ),
+                      child: const Text('Hapus pencarian'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -104,7 +202,8 @@ class _DriversTabState extends State<_DriversTab> {
       );
     }
 
-    final items = p.items;
+    // Yang tampil adalah hasil filter pencarian; p.items tetap utuh.
+    final items = p.filteredItems;
 
     // Data dikirim lewat constructor (W1).
     void openDetail(BuildContext context, int index) {
@@ -117,69 +216,78 @@ class _DriversTabState extends State<_DriversTab> {
     }
 
     // Gesture W6: tarik ke bawah → ambil ulang data dari API.
+    // Tetap aktif saat "tidak ada yang cocok" (ListView di _buildNoMatch).
     final list = RefreshIndicator(
       onRefresh: () => context.read<StandingsProvider>().retry(),
-      // Animasi: cross-fade 300ms saat mode grid ↔ list berganti.
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        transitionBuilder: (child, animation) {
-          // Widget yang sedang keluar (animasi mundur) dimatikan Hero-nya,
-          // agar tag 'driver-...' tidak dobel selama cross-fade.
-          return AnimatedBuilder(
-            animation: animation,
-            builder: (context, c) => HeroMode(
-              enabled: animation.status != AnimationStatus.reverse,
-              child: c!,
+      child: items.isEmpty
+          ? _buildNoMatch(p.query)
+          // Animasi: cross-fade 300ms saat mode grid ↔ list berganti.
+          : AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              transitionBuilder: (child, animation) {
+                // Widget yang sedang keluar (animasi mundur) dimatikan Hero-nya,
+                // agar tag 'driver-...' tidak dobel selama cross-fade.
+                return AnimatedBuilder(
+                  animation: animation,
+                  builder: (context, c) => HeroMode(
+                    enabled: animation.status != AnimationStatus.reverse,
+                    child: c!,
+                  ),
+                  child: FadeTransition(opacity: animation, child: child),
+                );
+              },
+              child: isGrid
+                  ? GridView.builder(
+                      key: const ValueKey(SettingsProvider.viewGrid),
+                      // Selalu bisa digulir agar tarik-untuk-refresh tetap jalan.
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      // Geser daftar → keyboard pencarian tertutup.
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.all(8),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            childAspectRatio:
+                                0.7, // lebih tinggi daripada lebar
+                            crossAxisSpacing: 8,
+                            mainAxisSpacing: 8,
+                          ),
+                      itemCount: items.length,
+                      itemBuilder: (context, index) => DriverCard(
+                        standing: items[index],
+                        onTap: () => openDetail(context, index),
+                      ),
+                    )
+                  : ListView.builder(
+                      key: const ValueKey(SettingsProvider.viewList),
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.all(8),
+                      itemCount: items.length,
+                      itemBuilder: (context, index) => DriverListTile(
+                        standing: items[index],
+                        onTap: () => openDetail(context, index),
+                      ),
+                    ),
             ),
-            child: FadeTransition(opacity: animation, child: child),
-          );
-        },
-        child: isGrid
-            ? GridView.builder(
-                key: const ValueKey(SettingsProvider.viewGrid),
-                // Selalu bisa digulir agar tarik-untuk-refresh tetap jalan.
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(8),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  childAspectRatio: 0.7, // lebih tinggi daripada lebar
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                ),
-                itemCount: items.length,
-                itemBuilder: (context, index) => DriverCard(
-                  standing: items[index],
-                  onTap: () => openDetail(context, index),
-                ),
-              )
-            : ListView.builder(
-                key: const ValueKey(SettingsProvider.viewList),
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(8),
-                itemCount: items.length,
-                itemBuilder: (context, index) => DriverListTile(
-                  standing: items[index],
-                  onTap: () => openDetail(context, index),
-                ),
-              ),
-      ),
     );
 
-    // Bonus cache offline: API gagal tapi ada data tersimpan di SQLite →
-    // banner di atas daftar. Expanded agar daftar mengisi sisa layar.
-    if (p.isOffline) {
-      return Column(
-        children: [
+    // Susunan: [banner offline] → kolom pencarian → daftar (sisa layar).
+    // Banner muncul bila API gagal tapi ada data cache SQLite (bonus).
+    return Column(
+      children: [
+        if (p.isOffline)
           OfflineBanner(
             message: p.offlineReason ?? 'Gagal mengambil data terbaru.',
             cachedAt: p.cachedAt,
             onRetry: () => context.read<StandingsProvider>().retry(),
           ),
-          Expanded(child: list),
-        ],
-      );
-    }
-    return list;
+        _buildSearchField(),
+        Expanded(child: list),
+      ],
+    );
   }
 }
 

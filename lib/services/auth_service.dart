@@ -48,7 +48,7 @@ class AuthService {
         password: password,
       );
     } on FirebaseAuthException catch (e) {
-      throw AuthException(messageFor(e.code));
+      throw AuthException('${messageFor(e.code)}\n${e.message}');
     }
   }
 

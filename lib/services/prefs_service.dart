@@ -15,6 +15,9 @@ class PrefsService {
   /// Tampilan daftar pembalap: 'grid' atau 'list' (String).
   static const String keyViewMode = 'view_mode';
 
+  /// Teks pencarian terakhir di tab Pembalap (String).
+  static const String keyLastSearch = 'last_search';
+
   static const String _viewGrid = 'grid';
   static const String _viewList = 'list';
 
@@ -40,5 +43,16 @@ class PrefsService {
   Future<void> setViewMode(String value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(keyViewMode, value);
+  }
+
+  /// Baca teks pencarian terakhir. Belum pernah disimpan → '' (tanpa filter).
+  Future<String> getLastSearch() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(keyLastSearch) ?? '';
+  }
+
+  Future<void> setLastSearch(String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(keyLastSearch, value);
   }
 }

@@ -32,8 +32,20 @@ Future<void> main() async {
 
   // Pengaturan dibaca DULU sebelum runApp, supaya aplikasi langsung tampil
   // dengan tema tersimpan (tidak berkedip terang lalu gelap).
-  final settings = SettingsProvider(PrefsService());
+  // Satu PrefsService dipakai bersama oleh pengaturan dan pencarian.
+  final prefs = PrefsService();
+  final settings = SettingsProvider(prefs);
   await settings.load();
+
+  // Klasemen dibuat di sini (bukan dengan `create:`) agar teks pencarian
+  // terakhir sudah dibaca SEBELUM runApp → kolom pencarian langsung terisi.
+  // DatabaseService untuk cache offline klasemen (tabel api_cache).
+  final standings = StandingsProvider(
+    api,
+    DatabaseService.instance,
+    prefs: prefs,
+  );
+  await standings.restoreLastSearch();
 
   // Favorit & catatan dibuat di sini (bukan di bawah AuthGate) karena
   // FavoritesPage, DriverDetailPage, dan ProfilePage dibuka dengan
@@ -61,10 +73,8 @@ Future<void> main() async {
         // (dan sudah di-load). `create:` dipakai bila provider yang membuat
         // objeknya sendiri. Dengan `.value`, Provider tidak membuat objek baru.
         ChangeNotifierProvider.value(value: settings),
-        // DatabaseService untuk cache offline klasemen (tabel api_cache).
-        ChangeNotifierProvider(
-          create: (_) => StandingsProvider(api, DatabaseService.instance),
-        ),
+        // Klasemen + pencarian (sudah dibuat & di-restore di atas).
+        ChangeNotifierProvider.value(value: standings),
         ChangeNotifierProvider(create: (_) => CircuitProvider(api)),
         // Favorit dimuat oleh setUser(uid) saat ada pengguna login.
         ChangeNotifierProvider.value(value: favorites),

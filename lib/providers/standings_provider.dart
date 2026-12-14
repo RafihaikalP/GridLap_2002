@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -5,18 +6,27 @@ import 'package:flutter/foundation.dart';
 import '../models/driver_standing.dart';
 import '../services/api_service.dart';
 import '../services/database_service.dart';
+import '../services/prefs_service.dart';
 
 /// Menyimpan state klasemen pembalap: loading, data, kosong, error, atau
-/// data offline (dari cache SQLite).
+/// data offline (dari cache SQLite). Juga menyimpan teks pencarian
+/// (bonus: search dengan debounce).
 class StandingsProvider extends ChangeNotifier {
   /// Key baris klasemen di tabel `api_cache`.
   static const String cacheKey = 'driver_standings_2026';
 
+  /// Jeda debounce: filter baru diterapkan setelah pengguna berhenti
+  /// mengetik selama 400 ms.
+  static const Duration searchDebounce = Duration(milliseconds: 400);
+
   final ApiService _api;
   final DatabaseService _db;
 
+  /// Opsional: null → teks pencarian tidak disimpan (dipakai di test lama).
+  final PrefsService? prefs;
+
   // ApiService & DatabaseService di-inject agar di test bisa diganti palsu.
-  StandingsProvider(this._api, this._db);
+  StandingsProvider(this._api, this._db, {this.prefs});
 
   bool _isLoading = false;
   List<DriverStanding> _items = [];
@@ -26,6 +36,9 @@ class StandingsProvider extends ChangeNotifier {
   bool _isOffline = false;
   DateTime? _cachedAt;
   String? _offlineReason;
+
+  String _query = ''; // teks filter yang sedang diterapkan
+  Timer? _debounce; // Timer debounce yang sedang berjalan (bila ada)
 
   bool get isLoading => _isLoading;
   List<DriverStanding> get items => List.unmodifiable(_items);
@@ -40,6 +53,80 @@ class StandingsProvider extends ChangeNotifier {
 
   /// Pesan error asli dari API saat mode offline (untuk banner).
   String? get offlineReason => _offlineReason;
+
+  /// Teks pencarian yang sedang diterapkan (sudah melewati debounce).
+  String get query => _query;
+
+  /// [items] yang cocok dengan [query] (nama, tim, atau kebangsaan; tidak
+  /// peka huruf besar/kecil). Query kosong → semua item.
+  ///
+  /// Dihitung langsung di getter: datanya hanya ~20 pembalap dan filternya
+  /// fungsi murni, jadi murah dan tidak perlu disimpan di variabel terpisah
+  /// (tidak ada risiko hasil filter "basi" saat [items] berubah).
+  /// [items] sendiri tetap berisi SEMUA data (dipakai untuk logika
+  /// loading/error/kosong di HomePage).
+  List<DriverStanding> get filteredItems {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return List.unmodifiable(_items);
+    return List.unmodifiable(_items.where((d) =>
+        d.fullName.toLowerCase().contains(q) ||
+        d.constructorName.toLowerCase().contains(q) ||
+        d.nationality.toLowerCase().contains(q)));
+  }
+
+  /// Dipanggil setiap kali teks di kolom pencarian berubah (debounce).
+  ///
+  /// Setiap ketikan membatalkan Timer lama dan memulai Timer 400 ms baru.
+  /// Jadi filter baru diterapkan hanya setelah pengguna berhenti mengetik
+  /// 400 ms. Penyimpanan ke SharedPreferences juga ada DI DALAM callback
+  /// Timer, sehingga yang ditulis hanya teks akhir, bukan setiap ketikan.
+  void setQuery(String text) {
+    _debounce?.cancel();
+    _debounce = Timer(searchDebounce, () {
+      _query = text;
+      notifyListeners();
+      _saveQuery();
+    });
+  }
+
+  /// Tombol hapus (X): langsung, tanpa debounce.
+  void clearQuery() {
+    _debounce?.cancel();
+    _query = '';
+    notifyListeners();
+    _saveQuery();
+  }
+
+  /// Dipanggil di main() sebelum runApp: isi [query] dengan teks pencarian
+  /// terakhir yang tersimpan (tanpa debounce).
+  Future<void> restoreLastSearch() async {
+    final p = prefs; // variabel lokal agar Dart tahu nilainya tidak null
+    if (p == null) return;
+    try {
+      _query = await p.getLastSearch();
+    } catch (_) {
+      _query = ''; // gagal baca → mulai tanpa filter
+    }
+    notifyListeners();
+  }
+
+  /// Simpan [query] ke SharedPreferences. Gagal menyimpan diabaikan karena
+  /// filter di layar sudah berjalan; ini hanya pelengkap.
+  Future<void> _saveQuery() async {
+    try {
+      await prefs?.setLastSearch(_query);
+    } catch (_) {
+      // abaikan
+    }
+  }
+
+  /// Timer dibatalkan agar callback-nya tidak memanggil notifyListeners()
+  /// pada provider yang sudah dibuang (itu error di Flutter).
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
 
   /// Ambil data dari API. Tidak mengambil ulang bila data sudah ada
   /// (menghemat kuota API publik), kecuali [force] = true.
