@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/circuit.dart';
+import '../widgets/circuit_card.dart';
 import '../widgets/info_row.dart';
-import '../widgets/network_image_box.dart';
 
 /// Halaman detail satu sirkuit.
 /// Data [circuit] diterima lewat constructor dari HomePage (W1).
@@ -10,17 +10,6 @@ class CircuitDetailPage extends StatelessWidget {
   const CircuitDetailPage({super.key, required this.circuit});
 
   final Circuit circuit;
-
-  /// Sama seperti CircuitCard: inisial dua kata pertama nama sirkuit.
-  String get _initials {
-    final words = circuit.circuitName
-        .split(' ')
-        .where((w) => w.isNotEmpty)
-        .take(2)
-        .map((w) => w[0].toUpperCase());
-    final result = words.join();
-    return result.isEmpty ? '?' : result;
-  }
 
   /// Teks kosong ditampilkan sebagai '-'.
   String _orDash(String value) => value.isEmpty ? '-' : value;
@@ -45,9 +34,10 @@ class CircuitDetailPage extends StatelessWidget {
               child: Semantics(
                 label: 'Gambar ${circuit.circuitName}',
                 image: true,
-                child: NetworkImageBox(
-                  url: circuit.imageUrl,
-                  fallbackText: _initials,
+                // Latar terang + contain + cadangan sama dengan CircuitCard
+                // agar animasi Hero tidak berubah warna.
+                child: CircuitMap(
+                  circuit: circuit,
                   height: 240,
                   width: double.infinity,
                 ),

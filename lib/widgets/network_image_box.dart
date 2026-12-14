@@ -4,7 +4,8 @@ import '../theme/team_colors.dart';
 
 /// Gambar dari internet dengan indikator loading dan cadangan (fallback).
 /// Jika URL kosong atau gambar gagal dimuat, tampilkan kotak berwarna
-/// berisi [fallbackText] (mis. kode pembalap "ANT").
+/// berisi [fallbackText] (mis. kode pembalap "ANT"), atau widget [fallback]
+/// bila diisi.
 class NetworkImageBox extends StatelessWidget {
   const NetworkImageBox({
     super.key,
@@ -15,6 +16,9 @@ class NetworkImageBox extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.borderRadius,
     this.fallbackColor,
+    this.background,
+    this.padding,
+    this.fallback,
   });
 
   final String? url;
@@ -27,6 +31,17 @@ class NetworkImageBox extends StatelessWidget {
   /// Warna latar kotak cadangan (mis. warna tim). null = primaryContainer
   /// seperti sebelumnya, jadi pemanggil lama tidak berubah.
   final Color? fallbackColor;
+
+  /// Warna latar di belakang gambar (dan area loading). Berguna untuk PNG
+  /// transparan bergaris gelap (peta sirkuit). null = tanpa latar.
+  final Color? background;
+
+  /// Jarak dalam antara tepi [background] dan gambar. Hanya dipakai bila
+  /// [background] diisi.
+  final EdgeInsetsGeometry? padding;
+
+  /// Widget cadangan kustom (mis. ikon + inisial). null = kotak teks biasa.
+  final Widget? fallback;
 
   @override
   Widget build(BuildContext context) {
@@ -62,16 +77,33 @@ class NetworkImageBox extends StatelessWidget {
       );
     }
 
+    // Latar tetap di belakang gambar/loading/cadangan.
+    if (background != null) {
+      child = Container(
+        width: width,
+        height: height,
+        color: background,
+        padding: padding,
+        alignment: Alignment.center,
+        child: child,
+      );
+    }
+
     if (borderRadius != null) {
       child = ClipRRect(borderRadius: borderRadius!, child: child);
     }
     return child;
   }
 
-  /// Kotak berwarna dengan teks tebal di tengah.
+  /// Cadangan: widget [fallback] bila ada, selain itu kotak berwarna
+  /// dengan teks tebal di tengah.
   Widget _buildFallback(BuildContext context) {
+    if (fallback != null) {
+      return SizedBox(width: width, height: height, child: fallback);
+    }
+
     final colorScheme = Theme.of(context).colorScheme;
-    final background = fallbackColor ?? colorScheme.primaryContainer;
+    final boxColor = fallbackColor ?? colorScheme.primaryContainer;
     // Warna kustom: teks hitam/putih menurut luminans latar.
     final foreground = fallbackColor != null
         ? onTeamColor(fallbackColor!)
@@ -79,7 +111,7 @@ class NetworkImageBox extends StatelessWidget {
     return Container(
       width: width,
       height: height,
-      color: background,
+      color: boxColor,
       alignment: Alignment.center,
       padding: const EdgeInsets.all(4),
       child: FittedBox(
