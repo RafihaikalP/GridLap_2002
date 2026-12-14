@@ -47,9 +47,9 @@ class _NoteSectionState extends State<NoteSection> {
     final bool ok;
     try {
       ok = await context.read<NoteProvider>().addNote(
-            widget.driverId,
-            _controller.text,
-          );
+        widget.driverId,
+        _controller.text,
+      );
     } catch (_) {
       if (!mounted) return;
       _showSnackBar(context, 'Gagal menyimpan catatan');

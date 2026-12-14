@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/team_colors.dart';
+
 /// Gambar dari internet dengan indikator loading dan cadangan (fallback).
 /// Jika URL kosong atau gambar gagal dimuat, tampilkan kotak berwarna
 /// berisi [fallbackText] (mis. kode pembalap "ANT").
@@ -12,6 +14,7 @@ class NetworkImageBox extends StatelessWidget {
     this.height,
     this.fit = BoxFit.cover,
     this.borderRadius,
+    this.fallbackColor,
   });
 
   final String? url;
@@ -20,6 +23,10 @@ class NetworkImageBox extends StatelessWidget {
   final double? height;
   final BoxFit fit;
   final BorderRadius? borderRadius;
+
+  /// Warna latar kotak cadangan (mis. warna tim). null = primaryContainer
+  /// seperti sebelumnya, jadi pemanggil lama tidak berubah.
+  final Color? fallbackColor;
 
   @override
   Widget build(BuildContext context) {
@@ -64,10 +71,15 @@ class NetworkImageBox extends StatelessWidget {
   /// Kotak berwarna dengan teks tebal di tengah.
   Widget _buildFallback(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final background = fallbackColor ?? colorScheme.primaryContainer;
+    // Warna kustom: teks hitam/putih menurut luminans latar.
+    final foreground = fallbackColor != null
+        ? onTeamColor(fallbackColor!)
+        : colorScheme.onPrimaryContainer;
     return Container(
       width: width,
       height: height,
-      color: colorScheme.primaryContainer,
+      color: background,
       alignment: Alignment.center,
       padding: const EdgeInsets.all(4),
       child: FittedBox(
@@ -77,7 +89,7 @@ class NetworkImageBox extends StatelessWidget {
           style: TextStyle(
             fontWeight: FontWeight.bold,
             fontSize: 20,
-            color: colorScheme.onPrimaryContainer,
+            color: foreground,
           ),
         ),
       ),
