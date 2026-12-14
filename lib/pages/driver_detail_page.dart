@@ -4,10 +4,12 @@ import 'package:provider/provider.dart';
 import '../models/driver_standing.dart';
 import '../models/favorite.dart';
 import '../providers/favorite_provider.dart';
+import '../theme/team_colors.dart';
 import '../widgets/favorite_button.dart';
 import '../widgets/info_row.dart';
 import '../widgets/network_image_box.dart';
 import '../widgets/note_section.dart';
+import '../widgets/position_badge.dart';
 
 /// Halaman detail satu pembalap.
 /// Data [standing] diterima lewat constructor dari HomePage (W1).
@@ -85,6 +87,11 @@ class DriverDetailPage extends StatelessWidget {
                 child: NetworkImageBox(
                   url: standing.imageUrl,
                   fallbackText: _fallbackText,
+                  // Warna sama dengan kartu/podium → warna tidak berubah saat Hero terbang.
+                  fallbackColor: teamTintedSurface(
+                    teamColor(standing.constructorId),
+                    Theme.of(context).colorScheme,
+                  ),
                   height: 280,
                   width: double.infinity,
                 ),

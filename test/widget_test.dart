@@ -296,7 +296,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final grid = tester.widget<GridView>(find.byType(GridView));
+        // Grid kini SliverGrid di dalam CustomScrollView (di bawah podium).
+        // skipOffstage: false → tetap ketemu walau grid di bawah layar
+        // (layar 700x400: podium memenuhi area yang terlihat).
+        final grid = tester.widget<SliverGrid>(
+          find.byType(SliverGrid, skipOffstage: false),
+        );
         final delegate = grid.gridDelegate;
         expect(delegate, isA<SliverGridDelegateWithFixedCrossAxisCount>());
         expect(

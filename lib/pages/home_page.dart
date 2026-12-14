@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../models/driver_standing.dart';
 import '../providers/circuit_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/standings_provider.dart';
@@ -11,6 +12,7 @@ import '../widgets/empty_view.dart';
 import '../widgets/error_view.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/offline_banner.dart';
+import '../widgets/podium.dart';
 import '../widgets/responsive.dart';
 import 'circuit_detail_page.dart';
 import 'driver_detail_page.dart';
@@ -206,13 +208,80 @@ class _DriversTabState extends State<_DriversTab> {
     // Yang tampil adalah hasil filter pencarian; p.items tetap utuh.
     final items = p.filteredItems;
 
+    // Podium hanya saat TIDAK mencari. Saat mencari, semua hasil (termasuk
+    // P1–P3) tampil di grid/list agar pencarian tetap lengkap.
+    final showPodium = p.query.trim().isEmpty;
+    // Top 3 dipilih dari nilai position (bukan urutan list): posisi 1, 2, 3.
+    final top3 = <DriverStanding>[];
+    if (showPodium) {
+      for (var pos = 1; pos <= 3; pos++) {
+        for (final d in p.items) {
+          if (d.position == pos) {
+            top3.add(d);
+            break;
+          }
+        }
+      }
+    }
+    // Pembalap di podium tidak diulang di grid/list → tidak ada dua Hero
+    // dengan tag yang sama di satu halaman.
+    final rest = items.where((d) => !top3.contains(d)).toList();
+
     // Data dikirim lewat constructor (W1).
-    void openDetail(BuildContext context, int index) {
+    void openDetail(BuildContext context, DriverStanding standing) {
       Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (_) => DriverDetailPage(standing: items[index]),
+        MaterialPageRoute(builder: (_) => DriverDetailPage(standing: standing)),
+      );
+    }
+
+    /// Satu CustomScrollView: podium + grid/list digulir sebagai SATU
+    /// kesatuan, jadi tarik-untuk-refresh juga bisa dari area podium.
+    Widget buildScrollView(bool grid, int columns) {
+      return CustomScrollView(
+        // Key: AnimatedSwitcher tahu anaknya berganti (grid ↔ list).
+        key: ValueKey(
+          grid ? SettingsProvider.viewGrid : SettingsProvider.viewList,
         ),
+        // Selalu bisa digulir agar tarik-untuk-refresh jalan.
+        physics: const AlwaysScrollableScrollPhysics(),
+        // Geser daftar → keyboard pencarian tertutup.
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
+          if (top3.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Podium(top3: top3, onTap: (s) => openDetail(context, s)),
+            ),
+          SliverPadding(
+            padding: const EdgeInsets.all(8),
+            sliver: grid
+                ? SliverGrid(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns, // 2 / 3 / 4
+                      childAspectRatio: gridAspectRatioFor(columns),
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 8,
+                    ),
+                    // Builder: kartu dibuat hanya saat akan terlihat (lazy).
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) => DriverCard(
+                        standing: rest[index],
+                        onTap: () => openDetail(context, rest[index]),
+                      ),
+                      childCount: rest.length,
+                    ),
+                  )
+                : SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) => DriverListTile(
+                        standing: rest[index],
+                        onTap: () => openDetail(context, rest[index]),
+                      ),
+                      childCount: rest.length,
+                    ),
+                  ),
+          ),
+        ],
       );
     }
 
@@ -222,71 +291,40 @@ class _DriversTabState extends State<_DriversTab> {
       onRefresh: () => context.read<StandingsProvider>().retry(),
       child: items.isEmpty
           ? _buildNoMatch(p.query)
-          // Animasi: cross-fade 300ms saat mode grid ↔ list berganti.
-          : AnimatedSwitcher(
-              duration: const Duration(milliseconds: 300),
-              transitionBuilder: (child, animation) {
-                // Widget yang sedang keluar (animasi mundur) dimatikan Hero-nya,
-                // agar tag 'driver-...' tidak dobel selama cross-fade.
-                return AnimatedBuilder(
-                  animation: animation,
-                  builder: (context, c) => HeroMode(
-                    enabled: animation.status != AnimationStatus.reverse,
-                    child: c!,
-                  ),
-                  child: FadeTransition(opacity: animation, child: child),
+          // Layout responsif (bonus): LayoutBuilder memberi lebar yang
+          // BENAR-BENAR tersedia (constraints.maxWidth), bukan lebar layar
+          // penuh seperti MediaQuery. Jadi tetap tepat di split screen.
+          // Saat HP diputar, constraints berubah → builder dipanggil lagi
+          // → jumlah kolom baru untuk SliverGrid.
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = gridColumnsFor(constraints.maxWidth);
+                // Animasi: cross-fade 300ms saat mode grid ↔ list berganti.
+                return AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  transitionBuilder: (child, animation) {
+                    // Widget yang sedang keluar (animasi mundur) dimatikan
+                    // Hero-nya, agar tag 'driver-...' tidak dobel selama
+                    // cross-fade (podium ada di kedua tampilan).
+                    return AnimatedBuilder(
+                      animation: animation,
+                      builder: (context, c) => HeroMode(
+                        enabled: animation.status != AnimationStatus.reverse,
+                        child: c!,
+                      ),
+                      child: FadeTransition(opacity: animation, child: child),
+                    );
+                  },
+                  child: buildScrollView(isGrid, columns),
                 );
               },
-              child: isGrid
-                  // Layout responsif (bonus): LayoutBuilder memberi lebar yang
-                  // BENAR-BENAR tersedia untuk grid (constraints.maxWidth),
-                  // bukan lebar layar penuh seperti MediaQuery. Jadi tetap
-                  // tepat di split screen. Saat HP diputar, constraints
-                  // berubah → builder dipanggil lagi → jumlah kolom baru.
-                  // Key dipasang di LayoutBuilder karena dialah anak langsung
-                  // AnimatedSwitcher.
-                  ? LayoutBuilder(
-                      key: const ValueKey(SettingsProvider.viewGrid),
-                      builder: (context, constraints) {
-                        final columns = gridColumnsFor(constraints.maxWidth);
-                        return GridView.builder(
-                          // Selalu bisa digulir agar tarik-untuk-refresh jalan.
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          // Geser daftar → keyboard pencarian tertutup.
-                          keyboardDismissBehavior:
-                              ScrollViewKeyboardDismissBehavior.onDrag,
-                          padding: const EdgeInsets.all(8),
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: columns, // 2 / 3 / 4
-                                childAspectRatio: gridAspectRatioFor(columns),
-                                crossAxisSpacing: 8,
-                                mainAxisSpacing: 8,
-                              ),
-                          itemCount: items.length,
-                          itemBuilder: (context, index) => DriverCard(
-                            standing: items[index],
-                            onTap: () => openDetail(context, index),
-                          ),
-                        );
-                      },
-                    )
-                  : ListView.builder(
-                      key: const ValueKey(SettingsProvider.viewList),
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: const EdgeInsets.all(8),
-                      itemCount: items.length,
-                      itemBuilder: (context, index) => DriverListTile(
-                        standing: items[index],
-                        onTap: () => openDetail(context, index),
-                      ),
-                    ),
             ),
     );
 
     // Susunan: [banner offline] → kolom pencarian → daftar (sisa layar).
+    // Banner & kolom pencarian sengaja DI LUAR CustomScrollView: selalu
+    // terlihat (tidak ikut tergulir) dan TextField tidak dibuang/dibangun
+    // ulang saat digulir, jadi fokus & keyboard tetap aman.
     // Banner muncul bila API gagal tapi ada data cache SQLite (bonus).
     return Column(
       children: [
