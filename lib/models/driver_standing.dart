@@ -15,6 +15,10 @@ class DriverStanding {
   /// Format ISO dari API, mis. "2006-08-25". Nullable bila tidak dikirim.
   final String? dateOfBirth;
   final String constructorName;
+
+  /// ID tim dari API (mis. "mercedes"), dipakai untuk warna tim
+  /// (lib/theme/team_colors.dart). String kosong bila tidak ada.
+  final String constructorId;
   final String? imageUrl;
 
   const DriverStanding({
@@ -29,6 +33,7 @@ class DriverStanding {
     required this.nationality,
     required this.dateOfBirth,
     required this.constructorName,
+    required this.constructorId,
     required this.imageUrl,
   });
 
@@ -38,6 +43,9 @@ class DriverStanding {
   factory DriverStanding.fromJson(Map<String, dynamic> json) {
     final driver = json['Driver'] as Map<String, dynamic>? ?? {};
     final constructors = json['Constructors'] as List<dynamic>? ?? [];
+    final constructorIdValue = constructors.isNotEmpty
+        ? (constructors[0] as Map<String, dynamic>)['constructorId']
+        : null;
 
     // API mengirim angka sebagai String ("1", "12.5"), jadi pakai tryParse
     // agar tidak crash bila nilainya kosong atau tidak valid.
@@ -55,6 +63,8 @@ class DriverStanding {
       constructorName: constructors.isNotEmpty
           ? (constructors[0] as Map<String, dynamic>)['name'] as String? ?? '-'
           : '-',
+      // Pakai `is String` agar nilai non-String tidak membuat crash.
+      constructorId: constructorIdValue is String ? constructorIdValue : '',
       // Jolpica tidak menyediakan foto; URL diisi belakangan dari media.json.
       imageUrl: null,
     );
@@ -74,6 +84,7 @@ class DriverStanding {
       nationality: nationality,
       dateOfBirth: dateOfBirth,
       constructorName: constructorName,
+      constructorId: constructorId,
       imageUrl: url,
     );
   }

@@ -36,6 +36,7 @@ void main() {
       expect(d.nationality, 'Italian');
       expect(d.dateOfBirth, '2006-08-25');
       expect(d.constructorName, 'Mercedes');
+      expect(d.constructorId, 'mercedes');
       // Foto tidak datang dari Jolpica; diisi belakangan dari media.json.
       expect(d.imageUrl, isNull);
     });
@@ -76,6 +77,25 @@ void main() {
       final d = DriverStanding.fromJson(json);
 
       expect(d.constructorName, '-');
+      expect(d.constructorId, '');
+    });
+
+    test('Constructors[0] tanpa constructorId menghasilkan constructorId ""',
+        () {
+      final json = <String, dynamic>{
+        'position': '7',
+        'points': '3',
+        'wins': '0',
+        'Driver': {'driverId': 'y', 'givenName': 'C', 'familyName': 'D'},
+        'Constructors': [
+          {'name': 'Williams'},
+        ],
+      };
+
+      final d = DriverStanding.fromJson(json);
+
+      expect(d.constructorName, 'Williams');
+      expect(d.constructorId, '');
     });
   });
 }
