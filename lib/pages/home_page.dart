@@ -10,10 +10,10 @@ import '../widgets/driver_card.dart';
 import '../widgets/driver_list_tile.dart';
 import '../widgets/empty_view.dart';
 import '../widgets/error_view.dart';
-import '../widgets/loading_view.dart';
 import '../widgets/offline_banner.dart';
 import '../widgets/podium.dart';
 import '../widgets/responsive.dart';
+import '../widgets/skeleton_card.dart';
 import 'circuit_detail_page.dart';
 import 'driver_detail_page.dart';
 import 'favorites_page.dart';
@@ -179,6 +179,41 @@ class _DriversTabState extends State<_DriversTab> {
     );
   }
 
+  /// Kerangka kartu selama data pertama dimuat: grid (kolom responsif sama
+  /// dengan grid asli) atau list, mengikuti pengaturan tampilan.
+  /// SATU SkeletonLoading (satu AnimationController) membungkus semuanya.
+  Widget _buildSkeleton(bool isGrid) {
+    const itemCount = 8;
+    return SkeletonLoading(
+      label: 'Memuat klasemen...',
+      child: isGrid
+          ? LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = gridColumnsFor(constraints.maxWidth);
+                return GridView.builder(
+                  // Tidak perlu digulir: hanya tampilan sementara.
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(8),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    childAspectRatio: gridAspectRatioFor(columns),
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+                  itemCount: itemCount,
+                  itemBuilder: (_, _) => const SkeletonDriverCard(),
+                );
+              },
+            )
+          : ListView.builder(
+              physics: const NeverScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(8),
+              itemCount: itemCount,
+              itemBuilder: (_, _) => const SkeletonListTile(),
+            ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // watch: tab ini dibangun ulang setiap provider memanggil notifyListeners.
@@ -186,10 +221,16 @@ class _DriversTabState extends State<_DriversTab> {
     // watch pengaturan: ganti grid/list di ProfilePage langsung terlihat.
     final isGrid = context.watch<SettingsProvider>().isGrid;
 
-    // LoadingView hanya saat belum ada data. Saat tarik-untuk-refresh,
+    // Skeleton hanya saat belum ada data. Saat tarik-untuk-refresh,
     // daftar lama tetap tampil dan spinner RefreshIndicator yang berputar.
+    // Kolom pencarian tetap di tempatnya agar tata letak tidak "melompat".
     if (p.isLoading && p.isEmpty) {
-      return const LoadingView(message: 'Memuat klasemen...');
+      return Column(
+        children: [
+          _buildSearchField(),
+          Expanded(child: _buildSkeleton(isGrid)),
+        ],
+      );
     }
     if (p.errorMessage != null) {
       return ErrorView(
@@ -199,7 +240,8 @@ class _DriversTabState extends State<_DriversTab> {
     }
     if (p.isEmpty) {
       return EmptyView(
-        message: 'Belum ada data klasemen.',
+        title: 'Klasemen belum tersedia',
+        message: 'Belum ada data klasemen. Coba muat ulang beberapa saat lagi.',
         icon: Icons.sports_motorsports_outlined,
         onRefresh: () => context.read<StandingsProvider>().retry(),
       );
@@ -362,9 +404,17 @@ class _CircuitsTabState extends State<_CircuitsTab> {
   Widget build(BuildContext context) {
     final p = context.watch<CircuitProvider>();
 
-    // LoadingView hanya saat belum ada data (lihat tab Pembalap).
+    // Skeleton hanya saat belum ada data (lihat tab Pembalap).
     if (p.isLoading && p.isEmpty) {
-      return const LoadingView(message: 'Memuat sirkuit...');
+      return SkeletonLoading(
+        label: 'Memuat sirkuit...',
+        child: ListView.builder(
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(8),
+          itemCount: 6,
+          itemBuilder: (_, _) => const SkeletonCircuitCard(),
+        ),
+      );
     }
     if (p.errorMessage != null) {
       return ErrorView(
@@ -374,7 +424,8 @@ class _CircuitsTabState extends State<_CircuitsTab> {
     }
     if (p.isEmpty) {
       return EmptyView(
-        message: 'Belum ada data sirkuit.',
+        title: 'Sirkuit belum tersedia',
+        message: 'Belum ada data sirkuit. Coba muat ulang beberapa saat lagi.',
         icon: Icons.flag_outlined,
         onRefresh: () => context.read<CircuitProvider>().retry(),
       );

@@ -70,7 +70,8 @@ class FavoritesPage extends StatelessWidget {
     }
     if (fav.favorites.isEmpty) {
       return const EmptyView(
-        message: 'Belum ada favorit. Tekan ikon hati untuk menyimpan.',
+        title: 'Belum ada favorit',
+        message: 'Tekan ikon hati pada pembalap atau sirkuit untuk menyimpannya di sini.',
         icon: Icons.favorite_border,
       );
     }
