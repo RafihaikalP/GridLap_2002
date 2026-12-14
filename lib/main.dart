@@ -96,6 +96,8 @@ class MyApp extends StatelessWidget {
 
     return MaterialApp(
       title: 'GridLap 2002',
+      // Sembunyikan pita "DEBUG" di pojok kanan atas saat mode debug.
+      debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: settings.isDarkMode ? ThemeMode.dark : ThemeMode.light,
