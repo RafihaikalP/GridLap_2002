@@ -11,6 +11,7 @@ import '../widgets/empty_view.dart';
 import '../widgets/error_view.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/offline_banner.dart';
+import '../widgets/responsive.dart';
 import 'circuit_detail_page.dart';
 import 'driver_detail_page.dart';
 import 'favorites_page.dart';
@@ -237,27 +238,38 @@ class _DriversTabState extends State<_DriversTab> {
                 );
               },
               child: isGrid
-                  ? GridView.builder(
+                  // Layout responsif (bonus): LayoutBuilder memberi lebar yang
+                  // BENAR-BENAR tersedia untuk grid (constraints.maxWidth),
+                  // bukan lebar layar penuh seperti MediaQuery. Jadi tetap
+                  // tepat di split screen. Saat HP diputar, constraints
+                  // berubah → builder dipanggil lagi → jumlah kolom baru.
+                  // Key dipasang di LayoutBuilder karena dialah anak langsung
+                  // AnimatedSwitcher.
+                  ? LayoutBuilder(
                       key: const ValueKey(SettingsProvider.viewGrid),
-                      // Selalu bisa digulir agar tarik-untuk-refresh tetap jalan.
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      // Geser daftar → keyboard pencarian tertutup.
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: const EdgeInsets.all(8),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            childAspectRatio:
-                                0.7, // lebih tinggi daripada lebar
-                            crossAxisSpacing: 8,
-                            mainAxisSpacing: 8,
+                      builder: (context, constraints) {
+                        final columns = gridColumnsFor(constraints.maxWidth);
+                        return GridView.builder(
+                          // Selalu bisa digulir agar tarik-untuk-refresh jalan.
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          // Geser daftar → keyboard pencarian tertutup.
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          padding: const EdgeInsets.all(8),
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: columns, // 2 / 3 / 4
+                                childAspectRatio: gridAspectRatioFor(columns),
+                                crossAxisSpacing: 8,
+                                mainAxisSpacing: 8,
+                              ),
+                          itemCount: items.length,
+                          itemBuilder: (context, index) => DriverCard(
+                            standing: items[index],
+                            onTap: () => openDetail(context, index),
                           ),
-                      itemCount: items.length,
-                      itemBuilder: (context, index) => DriverCard(
-                        standing: items[index],
-                        onTap: () => openDetail(context, index),
-                      ),
+                        );
+                      },
                     )
                   : ListView.builder(
                       key: const ValueKey(SettingsProvider.viewList),

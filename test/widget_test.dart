@@ -250,6 +250,67 @@ void main() {
     });
   });
 
+  // Layout responsif (bonus): jumlah kolom grid mengikuti lebar layar.
+  group('HomePage grid responsif', () {
+    // (lebar, tinggi, kolom yang diharapkan)
+    const cases = [
+      (400.0, 800.0, 2), // HP tegak
+      (700.0, 400.0, 3), // HP mendatar
+      (1000.0, 800.0, 4), // tablet
+    ];
+
+    for (final (width, height, columns) in cases) {
+      testWidgets('${width.toInt()}x${height.toInt()} → $columns kolom', (
+        tester,
+      ) async {
+        tester.view.physicalSize = Size(width, height);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        SharedPreferences.setMockInitialValues({});
+
+        final client = MockClient((request) async {
+          if (request.url.toString() == standingsUrl) {
+            return http.Response(standingsJson, 200);
+          }
+          return http.Response('not found', 404);
+        });
+        final api = ApiService(client: client);
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider(
+                create: (_) => StandingsProvider(api, FakeDatabaseService()),
+              ),
+              ChangeNotifierProvider(create: (_) => CircuitProvider(api)),
+              ChangeNotifierProvider(
+                create: (_) => SettingsProvider(PrefsService()),
+              ),
+              ChangeNotifierProvider(
+                create: (_) => FavoriteProvider(FakeDatabaseService()),
+              ),
+            ],
+            child: const MaterialApp(home: HomePage()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final grid = tester.widget<GridView>(find.byType(GridView));
+        final delegate = grid.gridDelegate;
+        expect(delegate, isA<SliverGridDelegateWithFixedCrossAxisCount>());
+        expect(
+          (delegate as SliverGridDelegateWithFixedCrossAxisCount)
+              .crossAxisCount,
+          columns,
+        );
+        expect(find.textContaining('Antonelli'), findsOneWidget);
+        // Tidak ada RenderFlex overflow atau exception lain.
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
   group('LoginPage validasi', () {
     late FakeAuthService fakeAuth;
 
