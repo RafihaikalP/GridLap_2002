@@ -10,6 +10,7 @@ import '../widgets/driver_list_tile.dart';
 import '../widgets/empty_view.dart';
 import '../widgets/error_view.dart';
 import '../widgets/loading_view.dart';
+import '../widgets/offline_banner.dart';
 import 'circuit_detail_page.dart';
 import 'driver_detail_page.dart';
 import 'favorites_page.dart';
@@ -116,7 +117,7 @@ class _DriversTabState extends State<_DriversTab> {
     }
 
     // Gesture W6: tarik ke bawah → ambil ulang data dari API.
-    return RefreshIndicator(
+    final list = RefreshIndicator(
       onRefresh: () => context.read<StandingsProvider>().retry(),
       // Animasi: cross-fade 300ms saat mode grid ↔ list berganti.
       child: AnimatedSwitcher(
@@ -163,6 +164,22 @@ class _DriversTabState extends State<_DriversTab> {
               ),
       ),
     );
+
+    // Bonus cache offline: API gagal tapi ada data tersimpan di SQLite →
+    // banner di atas daftar. Expanded agar daftar mengisi sisa layar.
+    if (p.isOffline) {
+      return Column(
+        children: [
+          OfflineBanner(
+            message: p.offlineReason ?? 'Gagal mengambil data terbaru.',
+            cachedAt: p.cachedAt,
+            onRetry: () => context.read<StandingsProvider>().retry(),
+          ),
+          Expanded(child: list),
+        ],
+      );
+    }
+    return list;
   }
 }
 

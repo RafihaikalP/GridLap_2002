@@ -61,7 +61,10 @@ Future<void> main() async {
         // (dan sudah di-load). `create:` dipakai bila provider yang membuat
         // objeknya sendiri. Dengan `.value`, Provider tidak membuat objek baru.
         ChangeNotifierProvider.value(value: settings),
-        ChangeNotifierProvider(create: (_) => StandingsProvider(api)),
+        // DatabaseService untuk cache offline klasemen (tabel api_cache).
+        ChangeNotifierProvider(
+          create: (_) => StandingsProvider(api, DatabaseService.instance),
+        ),
         ChangeNotifierProvider(create: (_) => CircuitProvider(api)),
         // Favorit dimuat oleh setUser(uid) saat ada pengguna login.
         ChangeNotifierProvider.value(value: favorites),

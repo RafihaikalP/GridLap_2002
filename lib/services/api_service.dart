@@ -33,8 +33,23 @@ class ApiService {
   ApiService({http.Client? client}) : _client = client ?? http.Client();
 
   Future<List<DriverStanding>> fetchDriverStandings() async {
-    // API utama dulu: bila gagal, error langsung naik ke provider (ErrorView).
-    final data = await _getJson('$baseUrl/driverStandings.json');
+    final data = await fetchDriverStandingsJson();
+    return parseDriverStandings(data);
+  }
+
+  /// Respons mentah klasemen (Map hasil jsonDecode). Dipisah dari parsing
+  /// agar StandingsProvider bisa menyimpan JSON ini ke cache SQLite.
+  /// Bila gagal, ApiException naik ke provider (cache / ErrorView).
+  Future<Map<String, dynamic>> fetchDriverStandingsJson() {
+    return _getJson('$baseUrl/driverStandings.json');
+  }
+
+  /// JSON klasemen → daftar DriverStanding + foto dari media.json.
+  /// Dipakai untuk data dari API MAUPUN dari cache offline, jadi keduanya
+  /// melewati jalur parsing yang sama persis.
+  Future<List<DriverStanding>> parseDriverStandings(
+    Map<String, dynamic> data,
+  ) async {
     final lists = data['MRData']?['StandingsTable']?['StandingsLists'] as List<dynamic>? ?? [];
     if (lists.isEmpty) return []; // awal musim: belum ada klasemen
     final items = lists[0]['DriverStandings'] as List<dynamic>? ?? [];

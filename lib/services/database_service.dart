@@ -1,19 +1,23 @@
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../models/cache_entry.dart';
 import '../models/favorite.dart';
 import '../models/note.dart';
 
-/// Akses ke database SQLite lokal `gridlap.db` (favorit & catatan).
+/// Akses ke database SQLite lokal `gridlap.db` (favorit, catatan, dan cache
+/// respons API untuk mode offline).
 ///
 /// Singleton: seluruh aplikasi memakai satu objek yang sama lewat
 /// `DatabaseService.instance`, sehingga database hanya dibuka sekali.
 class DatabaseService {
   static const String dbName = 'gridlap.db';
-  static const int dbVersion = 1;
+  /// Versi 2: menambah tabel `api_cache` (lihat [upgradeTables]).
+  static const int dbVersion = 2;
 
   static const String tableFavorites = 'favorites';
   static const String tableNotes = 'notes';
+  static const String tableApiCache = 'api_cache';
 
   /// Satu-satunya objek DatabaseService di aplikasi.
   static final DatabaseService instance = DatabaseService._();
@@ -39,10 +43,16 @@ class DatabaseService {
   Future<Database> _openDb() async {
     // Folder database bawaan platform + nama file → path lengkap.
     final dbPath = join(await getDatabasesPath(), dbName);
-    return openDatabase(dbPath, version: dbVersion, onCreate: createTables);
+    return openDatabase(
+      dbPath,
+      version: dbVersion,
+      onCreate: createTables, // instalasi baru: file belum ada
+      onUpgrade: upgradeTables, // pengguna lama: file versi 1 sudah ada
+    );
   }
 
-  /// Dijalankan sekali saat file database belum ada (versi 1).
+  /// Dijalankan sekali saat file database belum ada (instalasi baru).
+  /// Langsung membuat SEMUA tabel versi terbaru (favorites, notes, api_cache).
   /// Public agar test bisa membuat tabel yang sama di database in-memory.
   static Future<void> createTables(Database db, int version) async {
     await db.execute('''
@@ -64,6 +74,32 @@ class DatabaseService {
         driver_id TEXT NOT NULL,
         content TEXT NOT NULL,
         created_at TEXT NOT NULL
+      )
+    ''');
+    await _createApiCacheTable(db);
+  }
+
+  /// Dijalankan saat file database lama (versi lebih kecil) dibuka oleh
+  /// aplikasi baru. `onCreate` TIDAK jalan lagi untuk file yang sudah ada,
+  /// jadi tabel baru harus dibuat di sini. Tabel favorites & notes tidak
+  /// disentuh → favorit dan catatan pengguna lama tetap aman.
+  static Future<void> upgradeTables(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) {
+      await _createApiCacheTable(db); // versi 1 → 2: tambah api_cache
+    }
+  }
+
+  /// Satu baris per key; kolom `json` berisi respons API mentah.
+  static Future<void> _createApiCacheTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE api_cache (
+        key TEXT PRIMARY KEY,
+        json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
       )
     ''');
   }
@@ -158,5 +194,37 @@ class DatabaseService {
   Future<int> deleteNote(int id) async {
     final db = await database;
     return db.delete(tableNotes, where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Cache API (mode offline)
+  // ---------------------------------------------------------------------------
+
+  /// Simpan respons JSON terbaru untuk [key]. `key` adalah PRIMARY KEY dan
+  /// dipakai `ConflictAlgorithm.replace`: bila key sudah ada, baris lama
+  /// dihapus lalu diganti baris baru. Jadi selalu hanya ada SATU baris per
+  /// key dan isinya adalah data terbaru (berbeda dengan favorit yang memakai
+  /// `ignore`, karena di sini data lama memang harus ditimpa).
+  Future<void> saveCache(String key, String json) async {
+    final db = await database;
+    final entry = CacheEntry(key: key, json: json, updatedAt: DateTime.now());
+    await db.insert(
+      tableApiCache,
+      entry.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// Ambil cache untuk [key]; null bila belum pernah disimpan.
+  Future<CacheEntry?> getCache(String key) async {
+    final db = await database;
+    final rows = await db.query(
+      tableApiCache,
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return CacheEntry.fromMap(rows.first);
   }
 }

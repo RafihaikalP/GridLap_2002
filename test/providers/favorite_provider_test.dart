@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gridlap_2002/models/cache_entry.dart';
 import 'package:gridlap_2002/models/favorite.dart';
 import 'package:gridlap_2002/models/note.dart';
 import 'package:gridlap_2002/providers/favorite_provider.dart';
@@ -42,6 +43,18 @@ class FakeDatabaseService implements DatabaseService {
   Future<bool> isFavorite(String uid, String type, String refId) async {
     return rows.any((f) => f.uid == uid && f.type == type && f.refId == refId);
   }
+
+  /// Tabel api_cache palsu: key → baris. Map otomatis "replace" bila key
+  /// sama, persis seperti PRIMARY KEY + ConflictAlgorithm.replace.
+  final Map<String, CacheEntry> cache = {};
+
+  @override
+  Future<void> saveCache(String key, String json) async {
+    cache[key] = CacheEntry(key: key, json: json, updatedAt: DateTime.now());
+  }
+
+  @override
+  Future<CacheEntry?> getCache(String key) async => cache[key];
 
   // Bagian di bawah tidak dipakai FavoriteProvider.
   @override

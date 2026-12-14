@@ -80,7 +80,7 @@ class AuthService {
       case 'operation-not-allowed':
         return 'Login email/password belum diaktifkan di Firebase.';
       default:
-        return 'Terjadi kesalahan. Coba lagi.';
+        return 'Terjadi kesalahan($code). Coba lagi.';
     }
   }
 }

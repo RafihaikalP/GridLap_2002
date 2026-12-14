@@ -1,24 +1,45 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/driver_standing.dart';
 import '../services/api_service.dart';
+import '../services/database_service.dart';
 
-/// Menyimpan state klasemen pembalap: loading, data, kosong, atau error.
+/// Menyimpan state klasemen pembalap: loading, data, kosong, error, atau
+/// data offline (dari cache SQLite).
 class StandingsProvider extends ChangeNotifier {
-  final ApiService _api;
+  /// Key baris klasemen di tabel `api_cache`.
+  static const String cacheKey = 'driver_standings_2026';
 
-  // ApiService di-inject agar di test bisa diganti versi palsu.
-  StandingsProvider(this._api);
+  final ApiService _api;
+  final DatabaseService _db;
+
+  // ApiService & DatabaseService di-inject agar di test bisa diganti palsu.
+  StandingsProvider(this._api, this._db);
 
   bool _isLoading = false;
   List<DriverStanding> _items = [];
   String? _errorMessage;
-  bool _loaded = false; // true jika data pernah berhasil diambil
+  bool _loaded = false; // true jika data pernah berhasil diambil dari API
+
+  bool _isOffline = false;
+  DateTime? _cachedAt;
+  String? _offlineReason;
 
   bool get isLoading => _isLoading;
   List<DriverStanding> get items => List.unmodifiable(_items);
   String? get errorMessage => _errorMessage;
   bool get isEmpty => _items.isEmpty;
+
+  /// true = API gagal, yang tampil adalah data cache (banner "Mode offline").
+  bool get isOffline => _isOffline;
+
+  /// Kapan data cache yang sedang tampil disimpan.
+  DateTime? get cachedAt => _cachedAt;
+
+  /// Pesan error asli dari API saat mode offline (untuk banner).
+  String? get offlineReason => _offlineReason;
 
   /// Ambil data dari API. Tidak mengambil ulang bila data sudah ada
   /// (menghemat kuota API publik), kecuali [force] = true.
@@ -31,18 +52,60 @@ class StandingsProvider extends ChangeNotifier {
     notifyListeners(); // UI menampilkan loading
 
     try {
-      _items = await _api.fetchDriverStandings();
+      // 1. Ambil JSON mentah, 2. ubah jadi objek, 3. simpan ke cache.
+      final data = await _api.fetchDriverStandingsJson();
+      _items = await _api.parseDriverStandings(data);
       _loaded = true;
+      _isOffline = false; // online lagi → banner hilang
+      _cachedAt = null;
+      _offlineReason = null;
+      await _saveCache(data);
     } on ApiException catch (e) {
-      _errorMessage = e.message;
+      // Jaringan/server gagal → coba tampilkan data terakhir dari SQLite.
+      final fromCache = await _loadFromCache(e.message);
+      if (!fromCache) {
+        // Tidak ada cache → sama seperti sebelumnya: ErrorView + "Coba lagi".
+        _isOffline = false;
+        _errorMessage = e.message;
+      }
     } catch (_) {
       _errorMessage = 'Terjadi kesalahan. Coba lagi.';
     } finally {
       _isLoading = false;
-      notifyListeners(); // UI menampilkan data / kosong / error
+      notifyListeners(); // UI menampilkan data / kosong / error / offline
     }
   }
 
   /// Dipanggil tombol "Coba lagi": selalu ambil data baru.
   Future<void> retry() => load(force: true);
+
+  /// Simpan respons mentah sebagai teks. Gagal menyimpan cache tidak boleh
+  /// membuat layar error, karena data dari API sudah berhasil tampil.
+  Future<void> _saveCache(Map<String, dynamic> data) async {
+    try {
+      await _db.saveCache(cacheKey, jsonEncode(data));
+    } catch (_) {
+      // abaikan: cache hanya pelengkap
+    }
+  }
+
+  /// Isi [_items] dari cache. Mengembalikan true bila berhasil.
+  /// JSON cache diparse dengan method yang sama seperti data dari API.
+  Future<bool> _loadFromCache(String reason) async {
+    try {
+      final entry = await _db.getCache(cacheKey);
+      if (entry == null) return false; // belum pernah online
+      final data = jsonDecode(entry.json) as Map<String, dynamic>;
+      _items = await _api.parseDriverStandings(data);
+      _isOffline = true;
+      _cachedAt = entry.updatedAt;
+      _offlineReason = reason;
+      _errorMessage = null; // null → HomePage menampilkan daftar, bukan ErrorView
+      // _loaded tetap false: load() berikutnya (mis. tab dibuka lagi) akan
+      // mencoba API lagi, bukan puas dengan data cache.
+      return true;
+    } catch (_) {
+      return false; // cache rusak/gagal dibaca → error biasa
+    }
+  }
 }

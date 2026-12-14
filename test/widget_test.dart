@@ -2,12 +2,13 @@
 // Firebase asli. Setiap test memompa (pump) widget terkecil yang diperlukan
 // dan mengganti semua layanan luar dengan versi palsu:
 // - HTTP      → MockClient (package:http/testing.dart)
-// - SQLite    → FakeDatabaseService (List di memori)
+// - SQLite    → FakeDatabaseService (List/Map di memori)
 // - Firebase  → FakeAuthService (mencatat panggilan, tidak ke server)
 // - SharedPreferences → setMockInitialValues (memori)
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gridlap_2002/models/cache_entry.dart';
 import 'package:gridlap_2002/pages/home_page.dart';
 import 'package:gridlap_2002/pages/login_page.dart';
 import 'package:gridlap_2002/providers/circuit_provider.dart';
@@ -83,7 +84,9 @@ void main() {
       await tester.pumpWidget(
         MultiProvider(
           providers: [
-            ChangeNotifierProvider(create: (_) => StandingsProvider(api)),
+            ChangeNotifierProvider(
+              create: (_) => StandingsProvider(api, FakeDatabaseService()),
+            ),
             ChangeNotifierProvider(create: (_) => CircuitProvider(api)),
             ChangeNotifierProvider(
               create: (_) => SettingsProvider(PrefsService()),
@@ -114,6 +117,66 @@ void main() {
       expect(find.textContaining('Antonelli'), findsOneWidget);
       expect(find.textContaining('Russell'), findsOneWidget);
       expect(find.text('427 poin'), findsOneWidget);
+    });
+
+    testWidgets('API gagal + ada cache → banner "Mode offline" → "Coba lagi"',
+        (tester) async {
+      tester.view.physicalSize = const Size(1080, 1920);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      SharedPreferences.setMockInitialValues({});
+
+      // Cache SQLite palsu sudah berisi klasemen dari sesi online sebelumnya.
+      final db = FakeDatabaseService();
+      db.cache[StandingsProvider.cacheKey] = CacheEntry(
+        key: StandingsProvider.cacheKey,
+        json: standingsJson,
+        updatedAt: DateTime(2026, 12, 1, 9, 5),
+      );
+
+      // Panggilan pertama ke klasemen → 500, berikutnya → 200.
+      var standingsCalls = 0;
+      final client = MockClient((request) async {
+        if (request.url.toString() == standingsUrl) {
+          standingsCalls++;
+          if (standingsCalls == 1) return http.Response('error', 500);
+          return http.Response(standingsJson, 200);
+        }
+        return http.Response('not found', 404);
+      });
+      final api = ApiService(client: client);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider(create: (_) => StandingsProvider(api, db)),
+            ChangeNotifierProvider(create: (_) => CircuitProvider(api)),
+            ChangeNotifierProvider(
+              create: (_) => SettingsProvider(PrefsService()),
+            ),
+            ChangeNotifierProvider(
+              create: (_) => FavoriteProvider(FakeDatabaseService()),
+            ),
+          ],
+          child: const MaterialApp(home: HomePage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Bukan ErrorView: data cache tampil + banner offline.
+      expect(find.text('Mode offline'), findsOneWidget);
+      expect(find.textContaining('01/12/2026 09:05'), findsOneWidget);
+      expect(find.text('Coba lagi'), findsOneWidget);
+      expect(find.textContaining('Antonelli'), findsOneWidget);
+
+      // Internet kembali → "Coba lagi" → banner hilang.
+      await tester.tap(find.text('Coba lagi'));
+      await tester.pumpAndSettle();
+
+      expect(standingsCalls, 2);
+      expect(find.text('Mode offline'), findsNothing);
+      expect(find.textContaining('Antonelli'), findsOneWidget);
     });
   });
 
